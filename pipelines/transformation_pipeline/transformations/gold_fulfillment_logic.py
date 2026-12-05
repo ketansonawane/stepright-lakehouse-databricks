@@ -17,24 +17,21 @@ status, updated_at approximates when delivery happened. This is a documented
 simplification, not a precise delivery-event timestamp.
 
 """
-
-from pyspark import pipelines as dp
 from pyspark.sql.functions import col, date_diff, to_date, round, sum as _sum, count, when, filter
+from pyspark.sql import DataFrame
 
-@dp.materialized_view(
-    name = "gold_fulfillment_health",
-    comment = "Order fulfillment SLA compliance by day and region"
-    "Order-timing metric only; not joined to inventory (orders has no warehouse_id)."
-)
-def gold_fulfilment_health():
-    SLA_DAYS = 5
-    current_orders = spark.read.table("silver_orders").filter(col("__END_AT").isNull())
+def compute_fulfillment_health(
+    orders_df: DataFrame,
+    sla_days = 5
+)-> DataFrame:
+    
+    current_orders = orders_df.filter(col("__END_AT").isNull())
 
     delivered_orders = (
         current_orders
             .filter(col("order_status") == "delivered")
             .withColumn("days_to_deliver", date_diff(to_date(col("updated_at")), to_date(col("order_date"))))
-            .withColumn("within_sla", col("days_to_deliver") <= SLA_DAYS)
+            .withColumn("within_sla", col("days_to_deliver") <= sla_days)
     )
 
     return (
